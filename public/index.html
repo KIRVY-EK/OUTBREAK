@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Outbreak</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;background:#1d2420;color:#e8ecdf;font:15px/1.4 "Trebuchet MS",sans-serif;text-align:center}
+h1{font:44px Impact,sans-serif;color:#c6e04a;margin:12px}
+canvas{background:#2b332c;max-width:96vw;border:3px solid #56634f}
+button,input{font:inherit;padding:8px 12px;margin:4px;border:1px solid #8a9a7c;background:#38443a;color:inherit;cursor:pointer}
+[hidden]{display:none}table{margin:12px auto;border-collapse:collapse}td,th{padding:3px 10px;border-bottom:1px solid #56634f}
+</style></head><body>
+<h1>Outbreak</h1>
+<div id="auth"><input id="name" placeholder="Name"><input id="pass" type="password" placeholder="Password">
+<button id="login">Log in</button><button id="register">Register</button><p id="msg"></p></div>
+<div id="menu" hidden><p>Choose a survivor</p><div id="picks"></div>
+<p>WASD to move. Space to dodge. Aim with the mouse. Builder: press E to place a tower inside the base.</p><table id="board"></table></div>
+<div id="play" hidden><canvas id="c" width="900" height="560"></canvas><div id="choices"></div></div>
+<script src="game.js"></script></body></html>
