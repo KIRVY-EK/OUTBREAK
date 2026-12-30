@@ -39,7 +39,7 @@ const PATHS = {
   Mutant: {
     'Tentacles: long full-circle lash': [stage('Tentacles', 360, 18, .45, 110), stage('Barbed tentacles', 360, 26, .42, 135, { knock: 20 }), stage('Hive mass', 360, 36, .38, 165, { knock: 30 })],
     'Bone blades: heavy hits that heal': [stage('Bone blades', 160, 40, .42, 80, { leech: 1 }), stage('Reaper arms', 180, 56, .4, 95, { leech: 2 }), stage('Apex blades', 220, 80, .36, 110, { leech: 3 })],
-    'Plague cloud: constant damage': [stage('Plague cloud', 360, 7, .15, 90), stage('Thick plague', 360, 10, .14, 120), stage('Outbreak cloud', 360, 15, .13, 150)]
+    'Plague cloud: constant damage': [stage('Plague cloud', 360, 7, .15, 90, { cloud: true }), stage('Thick plague', 360, 10, .14, 120, { cloud: true }), stage('Outbreak cloud', 360, 15, .13, 150, { cloud: true })]
   }
 };
 // Scaling keeps the upgrades you already picked
@@ -62,8 +62,10 @@ function cut(p, boost) {
     if (g.weapon.leech) p.hp = Math.min(p.max, p.hp + g.weapon.leech);
   }
   p.cd = p.rate; g.swing = .1;
+  if (g.weapon.cloud) fx('ring', p.x, p.y, .3, { r: p.range, color: '#9ef06a' }); else slashFx(p);
+  hits.forEach(z => burst(z.x, z.y, '#b02a30', 3, 130, 2.5, .25));
 }
-// ethan was here and very sleepy
+
 const ZOMBIES = {
   walker:  { hp: 40, speed: 60, size: 14, bite: 15, color: '#8fbf5a' },
   runner:  { hp: 24, speed: 135, size: 10, bite: 12, color: '#d9604c' },
@@ -101,7 +103,7 @@ for (const [name, t] of Object.entries(TYPES)) {
 function start(name) {
   const t = TYPES[name];
   for (const k in keys) keys[k] = false;
-  g = { name, base: { x: W / 2, y: H / 2 }, p: { ...t, x: W / 2, y: H / 2, max: t.hp, cd: 0 }, z: [], spits: [], pools: [], shots: [], towers: [], time: 0, spawn: 0, kills: 0, dash: 0, dashCd: 0, safe: 0, dx: 1, dy: 0, weapon: BASE[name], path: null, xp: 0, level: 1, scrap: 60, rage: 0, raging: 0, paused: false, last: performance.now() };
+  g = { name, base: { x: W / 2, y: H / 2 }, p: { ...t, x: W / 2, y: H / 2, max: t.hp, cd: 0 }, z: [], fx: [], gas: [], shake: 0, spits: [], pools: [], shots: [], towers: [], time: 0, spawn: 0, kills: 0, dash: 0, dashCd: 0, safe: 0, dx: 1, dy: 0, weapon: BASE[name], path: null, xp: 0, level: 1, scrap: 60, rage: 0, raging: 0, paused: false, last: performance.now() };
   $('menu').hidden = true; $('play').hidden = false; $('choices').innerHTML = '';
   cancelAnimationFrame(frame); frame = requestAnimationFrame(loop);
   if (music) { music.currentTime = 0; music.play().catch(() => {}); }
@@ -169,9 +171,11 @@ function update(dt) {
     if (g.name === 'Ranger') {
       const n = g.weapon.pellets || 1;
       for (let i = 0; i < n; i++) shoot(p, mouse, p.dmg, g.weapon.pierce, (i - (n - 1) / 2) * .09);
-      p.cd = p.rate;
+      p.cd = p.rate; g.swing = .1;
+      const a = aim(p); fx('flash', p.x + Math.cos(a) * 36, p.y + Math.sin(a) * 36, .08, { r: 9, color: '#ffd35a' });
+      fx('bit', p.x, p.y, .5, { vx: Math.cos(a + 2) * 130, vy: Math.sin(a + 2) * 130, color: '#d9a441', size: 3 });
     }
-    else if (g.name === 'Builder') { const z = nearest(p, p.range); if (z) { shoot(p, z, p.dmg); p.cd = p.rate; } }
+    else if (g.name === 'Builder') { const z = nearest(p, p.range); if (z) { shoot(p, z, p.dmg); p.cd = p.rate; g.swing = .1; burst(p.x, p.y, '#cfd6da', 4, 110, 2, .2); } }
     else cut(p, boost);
   }
   if (g.name === 'Builder') {
@@ -182,15 +186,15 @@ function update(dt) {
       const kind = g.weapon.tower, z = nearest(t, kind === 'mortar' ? 280 : kind === 'tesla' ? 120 : 190);
       if (!z || t.cd > 0) continue;
       const dmg = (10 + g.level * 2) * (g.weapon.tdmg || 1);
-      if (kind === 'gun') { shoot(t, z, dmg); t.cd = .5; }
-      else if (kind === 'tesla') { g.z.forEach(o => { if (dist(t, o) < 120) o.hp -= dmg; }); t.cd = .9; t.flash = .15; }
-      else { g.z.forEach(o => { if (dist(z, o) < 70) o.hp -= dmg * 2; }); t.cd = 1.6; t.flash = .15; t.tx = z.x; t.ty = z.y; }
+      if (kind === 'gun') { shoot(t, z, dmg); t.cd = .5; const a = Math.atan2(z.y - t.y, z.x - t.x); fx('flash', t.x + Math.cos(a) * 34, t.y + Math.sin(a) * 34, .1, { r: 10, color: '#ffb347' }); burst(t.x, t.y, '#d9a441', 2, 90, 2); }
+      else if (kind === 'tesla') { g.z.forEach(o => { if (dist(t, o) < 120) o.hp -= dmg; }); t.cd = .9; t.flash = .15; fx('ring', t.x, t.y, .3, { r: 120, color: '#8fe3ff' }); g.z.filter(o => dist(t, o) < 120).forEach(o => burst(o.x, o.y, '#bdefff', 6, 160, 2, .25)); }
+      else { g.z.forEach(o => { if (dist(z, o) < 70) o.hp -= dmg * 2; }); t.cd = 1.6; t.flash = .15; t.tx = z.x; t.ty = z.y; fx('shell', t.x, t.y, .15, { tx: z.x, ty: z.y }); fx('flash', z.x, z.y, .3, { r: 55, color: '#ff8c3a' }); fx('ring', z.x, z.y, .4, { r: 85, color: '#ffd35a' }); burst(z.x, z.y, '#ff8c3a', 18, 260, 4); burst(z.x, z.y, '#555', 10, 100, 7, .7); g.shake = .15; }
     }
   }
   for (const s of g.shots) {
     s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
     const hit = g.z.find(z => z.hp > 0 && !s.hit.has(z) && dist(s, z) < z.size + 4);
-    if (hit) { hit.hp -= s.dmg; s.hit.add(hit); if (--s.pierce <= 0) s.life = 0; }
+    if (hit) { hit.hp -= s.dmg; s.hit.add(hit); burst(s.x, s.y, '#b02a30', 4, 140, 2.5, .25); fx('flash', s.x, s.y, .08, { r: 6, color: '#ffe9a0' }); if (--s.pierce <= 0) s.life = 0; }
   }
   for (const z of g.z) {
     const d = dist(z, p) || 1;
@@ -205,16 +209,18 @@ function update(dt) {
   for (const a of g.pools) { a.life -= dt; if (g.safe <= 0 && dist(a, p) < 38) p.hp -= 14 * dt; }
   g.pools = g.pools.filter(a => a.life > 0);
   for (const z of g.z) if (z.hp <= 0) {
-    g.kills++; g.xp += 3; g.scrap += 6;
+    g.kills++; deathFx(z); g.xp += 3; g.scrap += 6;
     if (g.name === 'Mutant') { p.hp = Math.min(p.max, p.hp + 3); if (g.raging <= 0 && ++g.rage >= 12) { g.rage = 0; g.raging = 6; } }
   }
   g.z = g.z.filter(z => z.hp > 0); g.shots = g.shots.filter(s => s.life > 0);
   if (g.god) p.hp = p.max;
+  updateFx(dt);
   if (p.hp <= 0) return end();
   if (g.xp >= g.level * 20) levelUp();
 }
 function levelUp() {
   g.xp -= g.level * 20; g.level++; g.paused = true;
+  fx('ring', g.p.x, g.p.y, .6, { r: 90, color: '#c6e04a' }); burst(g.p.x, g.p.y, '#c6e04a', 20, 200);
   if (g.level === 3) {
     for (const [label, stages] of Object.entries(PATHS[g.name])) {
       const b = document.createElement('button'); b.textContent = label;
@@ -374,7 +380,9 @@ function drawTower(t) {
 
 function draw(dt) {
   const p = g.p; ctx.clearRect(0, 0, W, H);
-  drawGround();
+  ctx.save();
+  if (g.shake > 0) ctx.translate(Math.random() * 8 - 4, Math.random() * 8 - 4);
+  drawGround(); drawFloorFx();
   if (g.name === 'Builder') { ctx.strokeStyle = '#e6d35a'; ctx.strokeRect(g.base.x - 130, g.base.y - 130, 260, 260); }
   g.towers.forEach(drawTower);
   drawEffects();
@@ -392,6 +400,8 @@ function draw(dt) {
   drawSurvivor(p);
   drawWeapon(p);
   g.swing -= dt;
+  drawTopFx();
+  ctx.restore();
   ctx.fillStyle = '#e8ecdf'; ctx.font = '16px sans-serif';
   ctx.fillText(`Health ${Math.ceil(p.hp)}/${p.max}   Level ${g.level}   Wave ${wave()}   Kills ${g.kills}   Dash ${g.dashCd > 0 ? g.dashCd.toFixed(1) + 's' : 'ready'}` +
     `   ${g.weapon.name}` +

@@ -53,6 +53,8 @@ Open http://localhost:3000
 ## Files
 - `server.js`: server, accounts, database and leaderboard
 - `public/game.js`: game logic and drawing
+- `public/art.js`: survivor, zombie and effect drawings
+- `public/fx.js`: attack and hit effects, plague clouds
 - `public/index.html`: page layout and style
 - `game.db`: database, created on first run. Do not commit it
 
