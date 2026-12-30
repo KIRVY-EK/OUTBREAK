@@ -4,7 +4,7 @@ Top-down zombie mutation survival game that runs in a browser.
 
 ## Team members
 - Ethan Kirby Z. Nueve
-- ______________________
+- Tito G. Crisol Jr.
 
 ## Features
 - Accounts and a leaderboard
