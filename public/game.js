@@ -3,7 +3,7 @@ let token, frame, g, mouse = { x: 0, y: 0 }, W = innerWidth, H = innerHeight;
 function resize() {
   const dx = (innerWidth - W) / 2, dy = (innerHeight - H) / 2;
   W = $('c').width = innerWidth; H = $('c').height = innerHeight;
-  if (g) for (const o of [g.p, g.base, ...g.towers, ...g.z]) { o.x += dx; o.y += dy; } // keep the action centred
+  if (g) for (const o of [g.p, g.base, ...g.towers, ...g.z, ...g.orbs]) { o.x += dx; o.y += dy; } // keep the action centred
 }
 onresize = resize; resize();
 const TYPES = {
@@ -115,7 +115,8 @@ function creatureSound(kind) {
 const UPGRADES = [
   ['More damage (+25%)', p => p.dmg *= 1.25], ['Attack faster', p => p.rate *= .85],
   ['More health', p => { p.max += 30; p.hp += 30; }], ['Move faster', p => p.speed *= 1.1],
-  ['Longer reach', p => p.range *= 1.15], ['Heal fully', p => p.hp = p.max]
+  ['Longer reach', p => p.range *= 1.15], ['Heal fully', p => p.hp = p.max],
+  ['Bigger XP pickup range (+30%)', p => p.magnet *= 1.3]
 ];
 async function api(url, body) {
   const r = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-token': token || '' }, body: JSON.stringify(body) });
@@ -138,7 +139,7 @@ for (const [name, t] of Object.entries(TYPES)) {
 function start(name) {
   const t = TYPES[name];
   for (const k in keys) keys[k] = false;
-  g = { name, base: { x: W / 2, y: H / 2 }, p: { ...t, x: W / 2, y: H / 2, max: t.hp, cd: 0 }, z: [], fx: [], gas: [], shake: 0, spits: [], pools: [], shots: [], towers: [], time: 0, spawn: 0, kills: 0, dash: 0, dashCd: 0, safe: 0, dx: 1, dy: 0, weapon: BASE[name], path: null, xp: 0, level: 1, scrap: 60, rage: 0, raging: 0, paused: false, pauseByUser: false, last: performance.now() };
+  g = { name, base: { x: W / 2, y: H / 2 }, p: { ...t, x: W / 2, y: H / 2, max: t.hp, cd: 0, magnet: 90 }, orbs: [], z: [], fx: [], gas: [], shake: 0, spits: [], pools: [], shots: [], towers: [], time: 0, spawn: 0, kills: 0, dash: 0, dashCd: 0, safe: 0, dx: 1, dy: 0, weapon: BASE[name], path: null, xp: 0, level: 1, scrap: 60, rage: 0, raging: 0, paused: false, pauseByUser: false, last: performance.now() };
   $('menu').hidden = true; $('play').hidden = false; $('choices').innerHTML = ''; showPause(false);
   cancelAnimationFrame(frame); frame = requestAnimationFrame(loop);
   if (music) { music.currentTime = 0; music.play().catch(() => {}); }
@@ -338,14 +339,42 @@ function update(dt) {
   for (const a of g.pools) { a.life -= dt; if (g.safe <= 0 && dist(a, p) < 38) p.hp -= 14 * dt; }
   g.pools = g.pools.filter(a => a.life > 0);
   for (const z of g.z) if (z.hp <= 0) {
-    g.kills++; deathFx(z); g.xp += 3; g.scrap += 6;
+    g.kills++; deathFx(z); dropOrb(z); g.scrap += 6;
     if (g.name === 'Mutant') { p.hp = Math.min(p.max, p.hp + 3); if (g.raging <= 0 && ++g.rage >= 12) { g.rage = 0; g.raging = 6; } }
   }
+  collectOrbs(dt);
   g.z = g.z.filter(z => z.hp > 0); g.shots = g.shots.filter(s => s.life > 0);
   if (g.god) p.hp = p.max;
   updateFx(dt);
   if (p.hp <= 0) return end();
   if (g.xp >= g.level * 20) levelUp();
+}
+// XP orbs: zombies drop them, and they fly to the player when close
+function dropOrb(z) {
+  // kept on screen so every orb can be reached
+  g.orbs.push({ x: Math.max(14, Math.min(W - 14, z.x)), y: Math.max(14, Math.min(H - 14, z.y)), xp: 3, pulled: false });
+}
+function collectOrbs(dt) {
+  const p = g.p;
+  g.orbs = g.orbs.filter(o => {
+    const d = dist(o, p);
+    if (d < p.magnet) o.pulled = true;
+    if (!o.pulled) return true;
+    const step = 500 * dt;
+    if (d <= step + 14) { g.xp += o.xp; return false; }
+    o.x += (p.x - o.x) / d * step; o.y += (p.y - o.y) / d * step;
+    return true;
+  });
+}
+function bar(y, fill, color, text) {
+  ctx.fillStyle = '#000b'; ctx.fillRect(12, y, 240, 16);
+  ctx.fillStyle = color; ctx.fillRect(14, y + 2, 236 * Math.max(0, Math.min(1, fill)), 12);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.fillText(text, 18, y + 12);
+}
+function drawBars() {
+  const p = g.p, need = g.level * 20;
+  bar(34, p.hp / p.max, '#c0392b', `HP ${Math.max(0, Math.ceil(p.hp))}/${Math.round(p.max)}`);
+  bar(54, g.xp / need, '#2e86c1', `Level ${g.level}   XP ${Math.floor(g.xp)}/${need}`);
 }
 function levelUp() {
   g.xp -= g.level * 20; g.level++; g.paused = true;
@@ -516,6 +545,7 @@ function draw(dt) {
   if (g.shake > 0) ctx.translate(Math.random() * 8 - 4, Math.random() * 8 - 4);
   drawGround(); drawFloorFx();
   if (g.name === 'Builder') { ctx.strokeStyle = '#e6d35a'; ctx.strokeRect(g.base.x - 130, g.base.y - 130, 260, 260); }
+  for (const o of g.orbs) { circle(o.x, o.y, 8, '#4fc3f755'); circle(o.x, o.y, 4.5, '#4fc3f7'); circle(o.x - 1, o.y - 1, 1.5, '#fff'); }
   g.towers.forEach(drawTower);
   drawEffects();
   g.z.forEach(drawZombie);
@@ -540,7 +570,7 @@ function draw(dt) {
   drawTopFx();
   ctx.restore();
   ctx.fillStyle = '#e8ecdf'; ctx.font = '16px sans-serif';
-  ctx.fillText(`Health ${Math.ceil(p.hp)}/${p.max}   Level ${g.level}   Wave ${wave()}   Kills ${g.kills}   Dash ${g.dashCd > 0 ? g.dashCd.toFixed(1) + 's' : 'ready'}` +
+  ctx.fillText(`Wave ${wave()}   Kills ${g.kills}   Dash ${g.dashCd > 0 ? g.dashCd.toFixed(1) + 's' : 'ready'}` +
     `   ${g.weapon.name}   ESC/P: Pause` +
     (g.name === 'Builder' ? `   Scrap ${g.scrap | 0} (${g.towers.length}/6 towers, next ${towerCost()})` : '') + (g.name === 'Mutant' ? `   Rage ${g.rage}/12` : ''), 12, 24);
 }
@@ -548,5 +578,5 @@ function loop(now) {
   if (!g) return;
   const dt = Math.min(.05, (now - g.last) / 1000); g.last = now;
   if (!g.paused) update(dt);
-  if (g) { draw(g.paused ? 0 : dt); frame = requestAnimationFrame(loop); }
+  if (g) { draw(g.paused ? 0 : dt); drawBars(); frame = requestAnimationFrame(loop); }
 }
