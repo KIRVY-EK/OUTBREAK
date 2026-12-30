@@ -6,6 +6,9 @@ Top-down zombie mutation survival game that runs in a browser.
 - Ethan Kirby Z. Nueve
 - Tito G. Crisol Jr.
 - James Nicolas P. Reginan
+- Jose Joshua Dela Peña
+- Ike Blu Lanzaderas
+- Keenan Yurong
 
 ## Features
 - Accounts and a leaderboard
