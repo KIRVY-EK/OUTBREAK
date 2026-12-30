@@ -53,11 +53,22 @@ function inArc(p, z) {
   const off = Math.atan2(z.y - p.y, z.x - p.x) - aim(p);
   return dist(p, z) < p.range + z.size && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= g.weapon.arc * Math.PI / 360;
 }
+function damageZombie(z, amount, sourceX, sourceY) {
+  let reduction = z.armor || 0;
+  if (z.type === 'shellback' && Number.isFinite(z.facing)) {
+    const incoming = Math.atan2(sourceY - z.y, sourceX - z.x);
+    const diff = Math.atan2(Math.sin(incoming - z.facing), Math.cos(incoming - z.facing));
+    // The shell protects the rear. Circle around it to hit the exposed front/side.
+    if (Math.abs(diff) > Math.PI * .62) reduction = .88;
+    else reduction = .12;
+  }
+  z.hp -= amount * (1 - reduction);
+}
 function cut(p, boost) {
   const hits = g.z.filter(z => inArc(p, z));
   if (!hits.length) return;
   for (const z of hits) {
-    z.hp -= p.dmg * boost;
+    damageZombie(z, p.dmg * boost, p.x, p.y);
     if (g.weapon.knock) { const d = dist(p, z) || 1; const push = g.weapon.knock * (z.type === 'tank' ? .3 : 1); z.x += (z.x - p.x) / d * push; z.y += (z.y - p.y) / d * push; }
     if (g.weapon.leech) p.hp = Math.min(p.max, p.hp + g.weapon.leech);
   }
@@ -70,12 +81,36 @@ const ZOMBIES = {
   walker:  { hp: 40, speed: 60, size: 14, bite: 15, color: '#8fbf5a' },
   runner:  { hp: 24, speed: 135, size: 10, bite: 12, color: '#d9604c' },
   spitter: { hp: 45, speed: 55, size: 15, bite: 8, color: '#c8e63c' },
-  tank:    { hp: 260, speed: 38, size: 28, bite: 35, color: '#46663a' }
+  tank:    { hp: 260, speed: 38, size: 28, bite: 35, color: '#46663a' },
+  rock:    { hp: 330, speed: 34, size: 25, bite: 27, color: '#85877e', armor: .62 },
+  nest:    { hp: 145, speed: 43, size: 19, bite: 12, color: '#a66a4d', eggCd: 4.8 },
+  shellback:{ hp: 185, speed: 48, size: 20, bite: 19, color: '#63834b', armor: .35 },
+  cyborg:  { hp: 125, speed: 42, size: 18, bite: 10, color: '#788b92', laserCd: 2.8 },
+  dog:     { hp: 55, speed: 175, size: 12, bite: 23, color: '#9c5846' },
+  rat:     { hp: 13, speed: 155, size: 7, bite: 5, color: '#77736a' },
+  bird:    { hp: 32, speed: 120, size: 9, bite: 11, color: '#514b55' },
+  hatchling:{ hp: 16, speed: 115, size: 7, bite: 7, color: '#c48a55' }
 };
 
 // Background music: put a file named music.mp3 in the public folder
 const music = typeof Audio === 'function' ? new Audio('music.mp3') : null;
 if (music) { music.loop = true; music.volume = .4; }
+let sfxContext = null;
+function creatureSound(kind) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!sfxContext) sfxContext = new AudioCtx();
+    if (sfxContext.state === 'suspended') sfxContext.resume();
+    const now = sfxContext.currentTime, osc = sfxContext.createOscillator(), gain = sfxContext.createGain();
+    osc.type = kind === 'bark' ? 'sawtooth' : 'triangle';
+    const startHz = kind === 'bark' ? 145 : 720, endHz = kind === 'bark' ? 62 : 390;
+    osc.frequency.setValueAtTime(startHz, now); osc.frequency.exponentialRampToValueAtTime(endHz, now + (kind === 'bark' ? .16 : .22));
+    gain.gain.setValueAtTime(.0001, now); gain.gain.exponentialRampToValueAtTime(kind === 'bark' ? .12 : .045, now + .025);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + (kind === 'bark' ? .2 : .27));
+    osc.connect(gain); gain.connect(sfxContext.destination); osc.start(now); osc.stop(now + .29);
+  } catch (_) { /* Sound is optional; gameplay must continue if audio is unavailable. */ }
+}
 
 const UPGRADES = [
   ['More damage (+25%)', p => p.dmg *= 1.25], ['Attack faster', p => p.rate *= .85],
@@ -103,13 +138,51 @@ for (const [name, t] of Object.entries(TYPES)) {
 function start(name) {
   const t = TYPES[name];
   for (const k in keys) keys[k] = false;
-  g = { name, base: { x: W / 2, y: H / 2 }, p: { ...t, x: W / 2, y: H / 2, max: t.hp, cd: 0 }, z: [], fx: [], gas: [], shake: 0, spits: [], pools: [], shots: [], towers: [], time: 0, spawn: 0, kills: 0, dash: 0, dashCd: 0, safe: 0, dx: 1, dy: 0, weapon: BASE[name], path: null, xp: 0, level: 1, scrap: 60, rage: 0, raging: 0, paused: false, last: performance.now() };
-  $('menu').hidden = true; $('play').hidden = false; $('choices').innerHTML = '';
+  g = { name, base: { x: W / 2, y: H / 2 }, p: { ...t, x: W / 2, y: H / 2, max: t.hp, cd: 0 }, z: [], fx: [], gas: [], shake: 0, spits: [], pools: [], shots: [], towers: [], time: 0, spawn: 0, kills: 0, dash: 0, dashCd: 0, safe: 0, dx: 1, dy: 0, weapon: BASE[name], path: null, xp: 0, level: 1, scrap: 60, rage: 0, raging: 0, paused: false, pauseByUser: false, last: performance.now() };
+  $('menu').hidden = true; $('play').hidden = false; $('choices').innerHTML = ''; showPause(false);
   cancelAnimationFrame(frame); frame = requestAnimationFrame(loop);
   if (music) { music.currentTime = 0; music.play().catch(() => {}); }
   document.documentElement.requestFullscreen?.().catch(() => {});
 }
+function showPause(show) {
+  const panel = $('pauseMenu');
+  if (panel) panel.hidden = !show;
+}
+function pauseGame() {
+  if (!g || g.paused) return;
+  g.paused = true; g.pauseByUser = true; music?.pause();
+  for (const k in keys) keys[k] = false;
+  showPause(true);
+}
+function resumeGame() {
+  if (!g || !g.pauseByUser) return;
+  g.paused = false; g.pauseByUser = false; g.last = performance.now();
+  music?.play().catch(() => {}); showPause(false);
+}
+function restartGame() {
+  if (!g) return;
+  const survivor = g.name;
+  if (!confirm('Restart this run? Your current run progress will be lost.')) return;
+  showPause(false); $('choices').innerHTML = '';
+  start(survivor);
+}
+async function returnToMenu() {
+  if (!confirm('Return to the main menu? Your current run will end.')) return;
+  showPause(false); $('choices').innerHTML = '';
+  g = null; cancelAnimationFrame(frame); music?.pause();
+  $('play').hidden = true;
+  await menu();
+}
+$('resumeGame')?.addEventListener('click', resumeGame);
+$('restartGame')?.addEventListener('click', restartGame);
+$('exitGame')?.addEventListener('click', returnToMenu);
+$('pauseButton')?.addEventListener('click', () => g?.paused ? resumeGame() : pauseGame());
 onkeydown = e => {
+  if ((e.code === 'Escape' || e.code === 'KeyP') && g) {
+    e.preventDefault();
+    if (g.pauseByUser) resumeGame(); else if (!g.paused) pauseGame();
+    return;
+  }
   keys[e.code] = true;
   if (e.code === 'KeyE') build();
   if (g && music && e.code === 'KeyM') music.muted = !music.muted;
@@ -134,15 +207,28 @@ function build() {
   if (!g || g.paused || g.name !== 'Builder' || g.towers.length >= 6 || g.scrap < towerCost() || !inBase(g.p) || g.towers.some(t => dist(t, g.p) < 35)) return;
   g.scrap -= towerCost(); g.towers.push({ x: g.p.x, y: g.p.y, cd: 0 });
 }
-function spawn() {
+function spawn(forceType = null, at = null) {
   const w = wave(), side = Math.random() * 4 | 0, r = Math.random();
-  const x = side < 2 ? Math.random() * W : side === 2 ? -20 : W + 20;
-  const y = side > 1 ? Math.random() * H : side ? H + 20 : -20;
-  // Mutations unlock as waves go up
-  const type = w >= 4 && r < .12 ? 'tank' : w >= 3 && r < .27 ? 'spitter' : w >= 2 && r < .5 ? 'runner' : 'walker';
-  const m = ZOMBIES[type];
-  g.z.push({ x, y, ...m, type, cd: 1, hp: m.hp * (1 + w * .1) });
+  const x = at ? at.x : side < 2 ? Math.random() * W : side === 2 ? -20 : W + 20;
+  const y = at ? at.y : side > 1 ? Math.random() * H : side ? H + 20 : -20;
+  let type = forceType;
+  if (!type) {
+    // Regular enemies remain common; special mutations become more likely after wave 3.
+    const specialChance = Math.min(.32, .06 + Math.max(0, w - 1) * .022);
+    if (r < specialChance) {
+      const roll = Math.random();
+      type = roll < .18 ? 'rock' : roll < .34 ? 'nest' : roll < .50 ? 'shellback' : roll < .65 ? 'cyborg' : roll < .78 ? 'dog' : roll < .89 ? 'rat' : 'bird';
+    } else {
+      const normalRoll = Math.random();
+      type = w >= 4 && normalRoll < .12 ? 'tank' : w >= 3 && normalRoll < .28 ? 'spitter' : w >= 2 && normalRoll < .52 ? 'runner' : 'walker';
+    }
+  }
+  const m = ZOMBIES[type] || ZOMBIES.walker;
+  const z = { x, y, ...m, type, cd: 1, hp: m.hp * (1 + w * .075), maxHp: m.hp * (1 + w * .075), facing: Math.atan2(g.p.y - y, g.p.x - x), orbit: Math.random() * Math.PI * 2, dive: 0, laser: null, eggCd: m.eggCd || 0, laserCd: m.laserCd || 0, barkCd: 1 + Math.random() * 2, screechCd: 2 + Math.random() * 3 };
+  g.z.push(z);
+  return z;
 }
+
 function shoot(from, to, dmg, pierce = 1, spread = 0) {
   const a = Math.atan2(to.y - from.y, to.x - from.x) + spread;
   g.shots.push({ x: from.x, y: from.y, vx: Math.cos(a) * 650, vy: Math.sin(a) * 650, dmg, pierce, hit: new Set(), life: .8 });
@@ -194,15 +280,58 @@ function update(dt) {
   for (const s of g.shots) {
     s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
     const hit = g.z.find(z => z.hp > 0 && !s.hit.has(z) && dist(s, z) < z.size + 4);
-    if (hit) { hit.hp -= s.dmg; s.hit.add(hit); burst(s.x, s.y, '#b02a30', 4, 140, 2.5, .25); fx('flash', s.x, s.y, .08, { r: 6, color: '#ffe9a0' }); if (--s.pierce <= 0) s.life = 0; }
+    if (hit) { damageZombie(hit, s.dmg, s.x - s.vx * dt, s.y - s.vy * dt); s.hit.add(hit); burst(s.x, s.y, '#b02a30', 4, 140, 2.5, .25); fx('flash', s.x, s.y, .08, { r: 6, color: '#ffe9a0' }); if (--s.pierce <= 0) s.life = 0; }
   }
   for (const z of g.z) {
     const d = dist(z, p) || 1;
-    // Spitters stop at a distance and lob acid where you are standing
+    const toward = Math.atan2(p.y - z.y, p.x - z.x);
+    if (z.type !== 'shellback' || !Number.isFinite(z.facing)) z.facing = toward;
+    else {
+      const turn = Math.atan2(Math.sin(toward - z.facing), Math.cos(toward - z.facing));
+      z.facing += Math.max(-1.8 * dt, Math.min(1.8 * dt, turn));
+    }
+    if (z.type === 'nest') {
+      z.eggCd -= dt;
+      if (z.eggCd <= 0 && g.z.length < 66) {
+        for (let i = 0; i < 2; i++) spawn('hatchling', { x: z.x + (Math.random() - .5) * 30, y: z.y + (Math.random() - .5) * 30 });
+        z.eggCd = 5.2; fx('ring', z.x, z.y, .35, { r: 34, color: '#d9a15b' });
+      }
+    }
+    if (z.type === 'cyborg') {
+      z.laserCd -= dt;
+      if (d > 210) { z.x += Math.cos(toward) * z.speed * dt; z.y += Math.sin(toward) * z.speed * dt; }
+      if (z.laserCd <= 0 && !z.laser) z.laser = { angle: toward, t: .72 };
+      if (z.laser) {
+        z.laser.t -= dt;
+        if (z.laser.t <= 0) {
+          const a = z.laser.angle, vx = Math.cos(a), vy = Math.sin(a), px = p.x - z.x, py = p.y - z.y;
+          const along = px * vx + py * vy, across = Math.abs(px * vy - py * vx);
+          if (g.safe <= 0 && along > 0 && along < 520 && across < 18) p.hp -= 28;
+          fx('flash', z.x + vx * 100, z.y + vy * 100, .2, { r: 18, color: '#ff4d62' });
+          z.laser = null; z.laserCd = 3.1;
+        }
+      }
+      continue;
+    }
+    if (z.type === 'bird') {
+      z.screechCd -= dt; if (z.screechCd <= 0) { creatureSound('screech'); z.screechCd = 4 + Math.random() * 4; }
+      z.orbit += dt * 2.1;
+      z.dive = Math.max(0, z.dive - dt);
+      if (!z.dive && Math.random() < dt * .45) z.dive = .55;
+      const radius = z.dive ? 22 : 82;
+      const tx = p.x + Math.cos(z.orbit) * radius, ty = p.y + Math.sin(z.orbit) * radius;
+      const vx = tx - z.x, vy = ty - z.y, vl = Math.hypot(vx, vy) || 1;
+      z.x += vx / vl * z.speed * (z.dive ? 2.2 : 1) * dt;
+      z.y += vy / vl * z.speed * (z.dive ? 2.2 : 1) * dt;
+      if (z.dive && d < 24 && g.safe <= 0) { p.hp -= z.bite; z.dive = 0; }
+      continue;
+    }
+    if (z.type === 'dog') { z.barkCd -= dt; if (z.barkCd <= 0) { creatureSound('bark'); z.barkCd = 3 + Math.random() * 3; } }
     if (z.type === 'spitter' && d < 260) {
       if ((z.cd -= dt) <= 0) { g.spits.push({ sx: z.x, sy: z.y, x: p.x, y: p.y, t: 0 }); z.cd = 2.8; }
-    } else if (d > z.size + 12) { z.x += (p.x - z.x) / d * z.speed * dt; z.y += (p.y - z.y) / d * z.speed * dt; }
-    else if (g.safe <= 0) p.hp -= z.bite * dt;
+    } else if (d > z.size + 12) {
+      z.x += Math.cos(toward) * z.speed * dt; z.y += Math.sin(toward) * z.speed * dt;
+    } else if (g.safe <= 0) p.hp -= z.bite * dt;
   }
   for (const s of g.spits) if ((s.t += dt / .9) >= 1) g.pools.push({ x: s.x, y: s.y, life: 3 });
   g.spits = g.spits.filter(s => s.t < 1);
@@ -240,7 +369,7 @@ function levelUp() {
 async function end() {
   const run = { survivor: g.name, seconds: Math.floor(g.time), kills: g.kills, wave: wave() };
   const dev = g.dev;
-  g = null;
+  showPause(false); g = null;
   music?.pause();
   try { if (!dev) await api('/api/runs', run); } catch (e) { $('choices').textContent = 'Run not saved: ' + e.message; }
   const b = document.createElement('button'); b.textContent = `You died after ${run.seconds}s. Back to menu`;
@@ -390,6 +519,11 @@ function draw(dt) {
   g.towers.forEach(drawTower);
   drawEffects();
   g.z.forEach(drawZombie);
+  for (const z of g.z) if (z.type === 'cyborg' && z.laser) {
+    const a = z.laser.angle, pulse = .35 + .35 * Math.sin(g.time * 28);
+    ctx.strokeStyle = `rgba(255,65,85,${pulse})`; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.moveTo(z.x, z.y); ctx.lineTo(z.x + Math.cos(a) * 520, z.y + Math.sin(a) * 520); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
+  }
   for (const s of g.spits) {
     ctx.strokeStyle = '#c8e63c'; ctx.beginPath(); ctx.arc(s.x, s.y, 38, 0, 7); ctx.stroke(); // landing warning
     circle(s.sx + (s.x - s.sx) * s.t, s.sy + (s.y - s.sy) * s.t - Math.sin(s.t * Math.PI) * 60, 7, '#c8e63c');
@@ -407,12 +541,12 @@ function draw(dt) {
   ctx.restore();
   ctx.fillStyle = '#e8ecdf'; ctx.font = '16px sans-serif';
   ctx.fillText(`Health ${Math.ceil(p.hp)}/${p.max}   Level ${g.level}   Wave ${wave()}   Kills ${g.kills}   Dash ${g.dashCd > 0 ? g.dashCd.toFixed(1) + 's' : 'ready'}` +
-    `   ${g.weapon.name}` +
+    `   ${g.weapon.name}   ESC/P: Pause` +
     (g.name === 'Builder' ? `   Scrap ${g.scrap | 0} (${g.towers.length}/6 towers, next ${towerCost()})` : '') + (g.name === 'Mutant' ? `   Rage ${g.rage}/12` : ''), 12, 24);
 }
 function loop(now) {
   if (!g) return;
   const dt = Math.min(.05, (now - g.last) / 1000); g.last = now;
   if (!g.paused) update(dt);
-  if (g) { draw(dt); frame = requestAnimationFrame(loop); }
+  if (g) { draw(g.paused ? 0 : dt); frame = requestAnimationFrame(loop); }
 }

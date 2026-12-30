@@ -19,7 +19,7 @@ function drawZombie(z) {
   if (!z.look) z.look = { wounds: names.sort(() => Math.random() - .5).slice(0, 3), shirt: SHIRTS[Math.random() * SHIRTS.length | 0], lost: Math.random() < .18 ? (Math.random() < .5 ? -1 : 1) : 0, phase: Math.random() * 7 };
   const L = z.look, step = Math.sin(g.time * (z.type === 'runner' ? 14 : 6) + L.phase);
   oval(z.x + 3, z.y + 5, r, r * .9, '#0005');
-  ctx.save(); ctx.translate(z.x, z.y); ctx.rotate(Math.atan2(p.y - z.y, p.x - z.x));
+  ctx.save(); ctx.translate(z.x, z.y); ctx.rotate(Number.isFinite(z.facing) ? z.facing : Math.atan2(p.y - z.y, p.x - z.x));
   for (const s of [-1, 1]) oval(s * step * r * .45, s * r * .45, r * .36, r * .22, '#2c2a26'); // feet
   for (const s of [-1, 1]) {
     if (s === L.lost) { oval(0, s * r * .9, r * .2, r * .2, '#8e1f24'); circle(r * .06, s * r, r * .08, '#efe8d2'); continue; }
@@ -30,10 +30,56 @@ function drawZombie(z) {
   oval(-r * .2, 0, r * .68, r * (z.type === 'runner' ? .82 : 1), z.type === 'spitter' ? '#70803a' : L.shirt); // torso
   line('#0006', 2, -r * .55, -r * .5, -r * .2, -r * .7); line('#0006', 2, -r * .6, r * .2, -r * .3, r * .45); // tears
   if (z.type === 'tank') for (const s of [-1, 1]) { oval(-r * .15, s * r * .8, r * .42, r * .34, z.color); for (const i of [0, 1]) poly('#e8dfc4', [-r*.4+i*r*.3, s*r*.95], [-r*.35+i*r*.3, s*r*1.4], [-r*.2+i*r*.3, s*r*1]); }
+  if (z.type === 'rock') {
+    for (const [x,y,sz] of [[-.55,-.55,.38],[-.1,-.72,.42],[.35,-.48,.35],[-.5,.18,.4],[.05,.3,.46],[.5,.12,.32]]) {
+      poly('#777c78', [[(x-.22)*r,(y-.2)*r],[x*r,(y-.48)*r],[(x+.27)*r,(y-.12)*r],[(x+.18)*r,(y+.25)*r],[(x-.2)*r,(y+.18)*r]]);
+      oval(x*r,y*r,r*sz*.45,r*sz*.35,'#a5a69a');
+    }
+  }
+  if (z.type === 'nest') {
+    oval(-r*.25, r*.1, r*.75, r*.8, '#784334');
+    for (const [x,y] of [[-.55,-.45],[-.1,-.68],[.35,-.48],[-.45,.48],[.28,.5]]) {
+      oval(x*r,y*r,r*.22,r*.28,'#d6b46b'); oval(x*r,y*r,r*.11,r*.17,'#76512f');
+    }
+  }
+  if (z.type === 'shellback') {
+    oval(-r*.48, 0, r*.72, r*1.02, '#283d2d');
+    oval(-r*.5, 0, r*.59, r*.87, '#78945a');
+    for (const y of [-.55,-.18,.2,.55]) line('#31472d',2,-r*.95,y*r,-r*.12,y*r);
+    for (const x of [-.75,-.4,-.05]) line('#31472d',2,x*r,-r*.65,x*r,r*.65);
+  }
+  if (z.type === 'cyborg') {
+    oval(-r*.4, r*.58, r*.34, r*.28, '#3c464b');
+    box(-r*.72, r*.42, r*.62, r*.28, '#a5b2b8');
+    circle(-r*.35, r*.56, r*.09, '#ff5267');
+    line('#d7e0e3',2,-r*.65,r*.25,-r*.2,r*.25);
+  }
+  if (z.type === 'dog') {
+    oval(-r*.25, r*.12, r*.72, r*.54, '#754638');
+    poly('#56352e',[-r*.25,-r*.4],[-r*.7,-r*1.15],[-r*.02,-r*.72]);
+    poly('#56352e',[r*.22,-r*.42],[r*.62,-r*1.05],[r*.48,-r*.25]);
+    oval(r*.5,r*.12,r*.38,r*.25,'#b9785b');
+    line('#efe8d2',2,r*.6,r*.18,r*.85,r*.3);
+  }
+  if (z.type === 'rat' || z.type === 'hatchling') {
+    curve('#b8a6a0',2,-r*.55,r*.25,-r*1.15,r*.8,-r*1.45,r*.25);
+    oval(-r*.15,r*.15,r*.75,r*.48,z.type === 'rat' ? '#68636a' : '#a66d4c');
+    circle(r*.25,-r*.25,r*.15,'#d68c92'); circle(r*.58,-r*.05,r*.07,'#ff5b68');
+  }
+  if (z.type === 'bird') {
+    oval(-r*.1,0,r*.7,r*.42,'#292a33');
+    const flap = Math.sin(g.time*17+(z.orbit||0))*r*.5;
+    curve('#88808b',3,-r*.1,0,-r*.7,-r*.7-flap,-r*1.1,-r*.35);
+    curve('#88808b',3,-r*.1,0,-r*.65,r*.65+flap,-r*1.05,r*.35);
+    poly('#d0a04c',[r*.35,-r*.08],[r*.95,0],[r*.35,r*.12]);
+  }
   if (z.type === 'spitter') for (const [x, y, s] of [[-.55,-.45,.3],[-.65,.3,.36],[.05,.7,.22]]) { oval(x*r, y*r, r*s*(1+step*.08), r*s, '#c8e63c'); circle(x*r-2, y*r-2, r*s*.3, '#f4ff9a'); }
   oval(r * .12, 0, r * .66, r * .64, z.color); // head
-  for (const s of [-1, 1]) { circle(r * .5, s * r * .24, r * .15, '#141710'); circle(r * .55, s * r * .24, r * .06, z.type === 'runner' ? '#ff4a3c' : '#ffe27a'); }
+  for (const s of [-1, 1]) { circle(r * .5, s * r * .24, r * .15, '#141710'); circle(r * .55, s * r * .24, r * .06, z.type === 'runner' || z.type === 'cyborg' ? '#ff4a3c' : '#ffe27a'); }
   L.wounds.forEach(w => WOUNDS[w](r));
+  if (z.type === 'cyborg') { oval(r*.12,-r*.42,r*.38,r*.16,'#303a40'); circle(r*.4,-r*.42,r*.1,'#ff304f'); }
+  if (z.type === 'rock') { poly('#c2c2b4',[-r*.3,-r*.85],[r*.05,-r*1.25],[r*.28,-r*.78]); }
+  if (z.type === 'bird') { oval(r*.3,-r*.12,r*.12,r*.1,'#ffdc66'); }
   if (z.type === 'spitter') { oval(r * .7, 0, r * .16, r * .22, '#d8f04a'); circle(r * .95, step * 2, r * .08, '#c8e63c'); }
   ctx.restore();
 }
