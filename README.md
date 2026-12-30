@@ -16,9 +16,11 @@ Top-down zombie mutation survival game that runs in a browser.
 | Survivor | How it plays |
 |---|---|
 | Butcher | Melee. Starts with a knife. Picks a sword, axe or spear at level 3, which upgrades at levels 6 and 10 |
-| Ranger | Shoots toward the mouse |
-| Builder | Places towers inside a base and levels up by holding it |
-| Mutant | Melee. Health drains, kills heal and fill a rage meter |
+| Ranger | Shoots toward the mouse. Picks a shotgun, rifle or SMG |
+| Builder | Places towers inside a base and levels up by holding it. Picks gun, tesla or mortar towers |
+| Mutant | Melee. Health drains, kills heal and fill a rage meter. Picks tentacles, bone blades or plague cloud |
+
+Every survivor picks a path at level 3, which upgrades at levels 6 and 10.
 
 ## Zombies
 | Zombie | Starts at | Behaviour |
@@ -45,7 +47,8 @@ Open http://localhost:3000
 | WASD | Move |
 | Mouse | Aim (Ranger, Butcher) |
 | Space | Dodge |
-| E | Place a tower (Builder, costs 50 scrap) |
+| M | Mute music |
+| E | Place a tower (Builder, up to 6, cost starts at 50 scrap and rises by 25) |
 
 ## Files
 - `server.js`: server, accounts, database and leaderboard
@@ -57,6 +60,9 @@ Open http://localhost:3000
 - Playtest all four survivors and balance the waves
 - Record the video demo
 - Submit the GitHub URL and video demo on MOLE
+
+## Testing
+Open http://localhost:3000/?dev, log in, and use the panel to pick a survivor, path and level. Test runs are not saved.
 
 ## Limits
 Scores are sent by the browser, so a player can fake them. Logins reset when the server restarts.
