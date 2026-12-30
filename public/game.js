@@ -256,11 +256,14 @@ function curve(color, width, x1, y1, cx, cy, x2, y2) {
 function drawWeapon(p) {
   const near = g.name === 'Builder' && nearest(p, p.range);
   let a = near ? Math.atan2(near.y - p.y, near.x - p.x) : aim(p);
-  if (g.swing > 0) a += (g.swing / .1 - .5) * 1.4; // swing animation
+  const melee = g.name === 'Butcher' || g.name === 'Mutant';
+  if (melee && g.swing > 0) a += (g.swing / .1 - .5) * 1.4; // swing animation
   const tier = g.path ? g.path.indexOf(g.weapon) : 0;
   const path = g.path ? Object.keys(PATHS[g.name]).find(k => PATHS[g.name][k] === g.path).split(/[: ]/)[0] : 'Base';
   const steel = ['#d8dde0', '#f2e6c0', '#9ef06a'][tier], wood = '#8a5a32', dark = '#40464a';
-  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(a); ctx.scale(1 + tier * .15, 1 + tier * .15);
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(a);
+  if (!melee && g.swing > 0) ctx.translate(-g.swing * 40, 0); // recoil, visual only
+  ctx.scale(1 + tier * .15, 1 + tier * .15);
   if (g.name === 'Butcher') {
     if (path === 'Sword') { box(12, -2, 8, 4, wood); box(19, -8, 3, 16, dark); poly(steel, [22, -4], [46, -3], [54, 0], [46, 3], [22, 4]); }
     else if (path === 'Axe') { box(10, -2, 32, 4, wood); poly(steel, [30, -2], [28, -16], [46, -12], [42, -2]); poly(steel, [30, 2], [28, 16], [46, 12], [42, 2]); }

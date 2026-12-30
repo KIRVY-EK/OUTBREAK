@@ -1,4 +1,4 @@
-// Testing panel. Open http://localhost:3000/?dev kapuy manual lvl up
+// Testing panel. Open http://localhost:3000/?dev
 if (new URLSearchParams(location.search).has('dev')) {
   const panel = document.createElement('div');
   panel.style.cssText = 'position:fixed;top:36px;right:8px;z-index:20;background:#000c;padding:8px;width:200px';
@@ -11,6 +11,9 @@ if (new URLSearchParams(location.search).has('dev')) {
   const level = select([[1, 'Level 1'], [3, 'Level 3'], [6, 'Level 6'], [10, 'Level 10']]);
   const fill = () => { path.length = 0; Object.keys(PATHS[who.value]).forEach(k => path.add(new Option(k.split(':')[0], k))); };
   who.onchange = fill; fill();
+  // Paths only exist from level 3, so choosing one raises the level
+  path.onchange = () => { if (level.value === '1') level.value = '3'; };
+  level.value = '3';
 
   button('Start test', () => {
     if (!token) return alert('Log in first.');
